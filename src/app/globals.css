@@ -1,26 +1,152 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* ==========================================================================
+   VALA design tokens
+   Brand: deep navy (#0B1C3F, from the original site) + signal amber (#FFB703).
+   Neutrals are warm "concrete" greys for an architectural, engineered feel.
+   ========================================================================== */
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-navy-50: #eef2f9;
+  --color-navy-100: #d8e0ef;
+  --color-navy-200: #b0c0de;
+  --color-navy-300: #7f97c4;
+  --color-navy-400: #4f6ea6;
+  --color-navy-500: #2f4f88;
+  --color-navy-600: #1f3a6b;
+  --color-navy-700: #162c55;
+  --color-navy-800: #102244;
+  --color-navy-900: #0b1c3f;
+  --color-navy-950: #06112a;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --color-amber-300: #ffd166;
+  --color-amber-400: #ffc233;
+  --color-amber-500: #ffb703;
+  --color-amber-600: #e09f00;
+  --color-amber-700: #8a6100;
+
+  --color-concrete-50: #f7f6f3;
+  --color-concrete-100: #efede8;
+  --color-concrete-200: #e3e0d9;
+  --color-concrete-300: #cdc9c0;
+  --color-concrete-400: #a7a296;
+  --color-concrete-500: #67625a;
+  --color-concrete-600: #5d5950;
+  --color-concrete-700: #45423b;
+  --color-concrete-800: #2e2c27;
+  --color-concrete-900: #1c1b18;
+
+  --color-ink: #121826;
+  --color-body: #4a5263;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --shadow-card: 0 1px 2px rgb(11 28 63 / 0.04), 0 8px 24px -12px rgb(11 28 63 / 0.18);
+  --shadow-lift: 0 2px 4px rgb(11 28 63 / 0.06), 0 24px 48px -20px rgb(11 28 63 / 0.35);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-marquee: marquee 40s linear infinite;
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 6rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+  }
+  body {
+    @apply bg-white font-sans text-body antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1, h2, h3, h4 {
+    @apply font-display text-ink;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p { text-wrap: pretty; }
+  ::selection { @apply bg-amber-500 text-navy-950; }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-amber-500;
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8;
+  }
+  .eyebrow {
+    @apply inline-flex items-center gap-3 font-display text-xs font-bold uppercase tracking-[0.18em] text-amber-700;
+  }
+  .eyebrow::before {
+    content: "";
+    @apply block h-px w-8 bg-current;
+  }
+  .eyebrow-light { @apply text-amber-500; }
+  .prose-body p + p { @apply mt-4; }
+
+  /* CSS-only hero entrance (no JS on the critical path, respects reduced motion) */
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-rise > * {
+      animation: hero-rise 0.9s var(--ease-out-expo) both;
+    }
+    .hero-rise > *:nth-child(2) { animation-delay: 0.08s; }
+    .hero-rise > *:nth-child(3) { animation-delay: 0.16s; }
+    .hero-rise > *:nth-child(4) { animation-delay: 0.24s; }
+    .hero-zoom { animation: hero-zoom 14s ease-out both; }
+  }
+  /* Scroll reveal: only hidden when JS has opted in (html.js-reveal) and motion is allowed */
+  @media (prefers-reduced-motion: no-preference) {
+    .js-reveal [data-reveal] {
+      opacity: 0;
+      transform: translateY(24px);
+      transition:
+        opacity 0.7s var(--ease-out-expo) var(--reveal-delay, 0s),
+        transform 0.7s var(--ease-out-expo) var(--reveal-delay, 0s);
+    }
+    .js-reveal [data-reveal].is-visible {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @media print {
+    .js-reveal [data-reveal] { opacity: 1 !important; transform: none !important; }
+  }
+  @keyframes hero-rise {
+    from { opacity: 0; transform: translateY(22px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes hero-zoom {
+    from { transform: scale(1.08); }
+    to { transform: scale(1); }
+  }
+
+  /* Hairline engineering grid used behind dark sections */
+  .bg-blueprint {
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+
+  /* Form controls (shared by public + admin forms) */
+  .field-label { @apply mb-1.5 block text-sm font-semibold text-ink; }
+  .field-input {
+    @apply block w-full rounded-sm border border-concrete-300 bg-white px-3.5 py-2.5 text-[15px] text-ink shadow-xs transition
+      placeholder:text-concrete-400 hover:border-concrete-400 focus:border-navy-600 focus:ring-2 focus:ring-navy-600/15 focus:outline-none
+      aria-invalid:border-red-600 aria-invalid:focus:ring-red-600/15 disabled:bg-concrete-100;
+  }
+  .field-error { @apply mt-1.5 text-sm text-red-700; }
+  .field-hint { @apply mt-1.5 text-xs text-concrete-500; }
 }

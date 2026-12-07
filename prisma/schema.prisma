@@ -1,0 +1,347 @@
+// Vala Waterproofing — PostgreSQL schema
+// Run `npm run db:migrate` after editing (creates a migration in prisma/migrations).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Administration
+// ---------------------------------------------------------------------------
+
+/// OWNER: everything incl. user management. ADMIN: all content + enquiries.
+/// EDITOR: content (services, projects, media, testimonials) but not settings/users.
+enum Role {
+  OWNER
+  ADMIN
+  EDITOR
+}
+
+model AdminUser {
+  id               String        @id @default(cuid())
+  email            String        @unique
+  name             String
+  passwordHash     String
+  role             Role          @default(EDITOR)
+  isActive         Boolean       @default(true)
+  /// Incremented to invalidate all existing sessions (logout everywhere / password change).
+  tokenVersion     Int           @default(0)
+  failedLoginCount Int           @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+  notes            EnquiryNote[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Media
+// ---------------------------------------------------------------------------
+
+model MediaAsset {
+  id                  String         @id @default(cuid())
+  /// Absolute Cloudinary URL or a site-relative path (e.g. /images/site/x.jpg).
+  url                 String         @unique
+  /// Cloudinary public_id — null for bundled static assets.
+  publicId            String?        @unique
+  alt                 String
+  width               Int
+  height              Int
+  bytes               Int?
+  format              String?
+  folder              String         @default("general")
+  /// True for stock / third-party imagery. Rendered with a "Representative image" label
+  /// so it is never presented as Vala's own completed work.
+  isRepresentative    Boolean        @default(false)
+  /// Licence / attribution record, e.g. "Unsplash License — Jane Doe — https://unsplash.com/photos/…".
+  credit              String?
+  serviceHeroes       Service[]      @relation("ServiceHero")
+  serviceVideoPosters ServiceVideo[]
+  serviceImages       ServiceImage[]
+  projectCovers       Project[]      @relation("ProjectCover")
+  projectVideoPosters Project[]      @relation("ProjectVideoPoster")
+  projectImages       ProjectImage[]
+  industries          Industry[]
+  clientLogos         Client[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([folder])
+}
+
+// ---------------------------------------------------------------------------
+// Services
+// ---------------------------------------------------------------------------
+
+model Service {
+  id             String         @id @default(cuid())
+  slug           String         @unique
+  title          String
+  shortTitle     String
+  /// Grouping in the navigation mega-menu (e.g. "Waterproofing", "Roofing").
+  group          String
+  summary        String
+  /// Paragraphs separated by blank lines.
+  overview       String
+  problems       String[]
+  solution       String
+  methods        String[]
+  /// "Work includes": the scope of work covered by the service (shown as a checklist; optional).
+  scope          String[]       @default([])
+  materials      String[]
+  applications   String[]
+  heroImageId    String?
+  heroImage      MediaAsset?    @relation("ServiceHero", fields: [heroImageId], references: [id], onDelete: SetNull)
+  images         ServiceImage[]
+  /// Footage of this service being carried out, shown in order (e.g. cleaning first, then completed work).
+  videos         ServiceVideo[]
+  projects       Project[]
+  industries     Industry[]
+  enquiries      Enquiry[]
+  sortOrder      Int            @default(0)
+  published      Boolean        @default(false)
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([published, sortOrder])
+}
+
+model ServiceImage {
+  id        String     @id @default(cuid())
+  serviceId String
+  service   Service    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  mediaId   String
+  media     MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  sortOrder Int        @default(0)
+
+  @@unique([serviceId, mediaId])
+  @@index([serviceId, sortOrder])
+}
+
+model ServiceVideo {
+  id          String      @id @default(cuid())
+  serviceId   String
+  service     Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  /// Site path (/videos/...) or https URL of an MP4.
+  url         String
+  title       String?
+  description String?
+  posterId    String?
+  poster      MediaAsset? @relation(fields: [posterId], references: [id], onDelete: SetNull)
+  sortOrder   Int         @default(0)
+
+  @@index([serviceId, sortOrder])
+}
+
+// ---------------------------------------------------------------------------
+// Projects & industries
+// ---------------------------------------------------------------------------
+
+model ProjectCategory {
+  id        String                    @id @default(cuid())
+  slug      String                    @unique
+  name      String                    @unique
+  sortOrder Int                       @default(0)
+  projects  ProjectCategoryRelation[]
+}
+
+/// A project can belong to several categories (e.g. Waterproofing + Civil Construction).
+model ProjectCategoryRelation {
+  projectId  String
+  project    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   ProjectCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, categoryId])
+  @@index([categoryId])
+}
+
+/// Companies Vala has worked for or with. Logos must be the company's actual logo (never invented);
+/// without one, the name is typeset.
+model Client {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  slug        String      @unique
+  description String?
+  website     String?
+  logoId      String?
+  logo        MediaAsset? @relation(fields: [logoId], references: [id], onDelete: SetNull)
+  sortOrder   Int         @default(0)
+  projects    Project[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model Industry {
+  id           String      @id @default(cuid())
+  slug         String      @unique
+  name         String      @unique
+  summary      String
+  description  String
+  applications String[]
+  imageId      String?
+  image        MediaAsset? @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  services     Service[]
+  projects     Project[]
+  sortOrder    Int         @default(0)
+  published    Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Project {
+  id             String                    @id @default(cuid())
+  slug           String                    @unique
+  title          String
+  summary        String
+  description    String
+  clientId       String?
+  client         Client?                   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  location       String?
+  completedYear  Int?
+  scope          String[]
+  challenges     String?
+  solution       String?
+  /// Only populate with verified outcomes.
+  results        String?
+  /// Headline of the work carried out, e.g. "Bitumen Roll Waterproofing".
+  workExecuted   String?
+  /// Why the work was done (verified wording only).
+  purpose        String?
+  /// Site-relative path (/videos/...) or https URL of an MP4 showing the actual work.
+  videoUrl       String?
+  /// Heading for the video section (defaults to "Project Work in Action").
+  videoTitle     String?
+  /// Distinct pieces of work done on the project, in display order:
+  /// [{ title, category?, workExecuted?, description, highlight?, imageId? }] (validated in src/lib/content/work-items.ts).
+  workItems      Json?
+  videoPosterId  String?
+  videoPoster    MediaAsset?               @relation("ProjectVideoPoster", fields: [videoPosterId], references: [id], onDelete: SetNull)
+  categories     ProjectCategoryRelation[]
+  industryId     String?
+  industry       Industry?                 @relation(fields: [industryId], references: [id], onDelete: SetNull)
+  services       Service[]
+  coverImageId   String?
+  coverImage     MediaAsset?               @relation("ProjectCover", fields: [coverImageId], references: [id], onDelete: SetNull)
+  images         ProjectImage[]
+  testimonials   Testimonial[]
+  featured       Boolean                   @default(false)
+  published      Boolean                   @default(false)
+  sortOrder      Int                       @default(0)
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+
+  @@index([published, featured, sortOrder])
+  @@index([clientId])
+}
+
+model ProjectImage {
+  id        String     @id @default(cuid())
+  projectId String
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  mediaId   String
+  media     MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  caption   String?
+  sortOrder Int        @default(0)
+
+  @@unique([projectId, mediaId])
+  @@index([projectId, sortOrder])
+}
+
+// ---------------------------------------------------------------------------
+// Enquiries (lead management)
+// ---------------------------------------------------------------------------
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  IN_PROGRESS
+  CONVERTED
+  CLOSED
+}
+
+model Enquiry {
+  id          String        @id @default(cuid())
+  name        String
+  email       String
+  phone       String
+  location    String?
+  serviceId   String?
+  service     Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  /// Snapshot of the selected service title at submission time.
+  serviceName String?
+  message     String
+  status      EnquiryStatus @default(NEW)
+  source      String        @default("website")
+  /// SHA-256 of client IP + secret salt, used for rate limiting only.
+  ipHash      String?
+  userAgent   String?
+  notes       EnquiryNote[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([ipHash, createdAt])
+}
+
+model EnquiryNote {
+  id        String     @id @default(cuid())
+  enquiryId String
+  enquiry   Enquiry    @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    AdminUser? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body      String
+  createdAt DateTime   @default(now())
+
+  @@index([enquiryId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Testimonials, site content & SEO
+// ---------------------------------------------------------------------------
+
+model Testimonial {
+  id         String   @id @default(cuid())
+  clientName String
+  clientRole String?
+  company    String?
+  quote      String
+  projectId  String?
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// Internal record of how the feedback was obtained/verified (never shown publicly).
+  sourceNote String?
+  published  Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([published, sortOrder])
+}
+
+/// Key/value JSON store for editable site content (contact details, homepage copy, about copy).
+/// Each key has a Zod schema in src/lib/content/settings.ts.
+model SiteSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Per-route SEO overrides (path like "/", "/about"). Entity pages use their own seo fields.
+model SeoSetting {
+  id          String   @id @default(cuid())
+  path        String   @unique
+  title       String
+  description String
+  ogImageUrl  String?
+  updatedAt   DateTime @updatedAt
+}
